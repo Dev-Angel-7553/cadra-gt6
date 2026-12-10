@@ -150,7 +150,12 @@ final class Setup {
 
     /** For testing the guide on a device without the room: a file `setup-ignore-space` beside the root. */
     static boolean storageOk(Context c) {
-        return storageOk(c, STORAGE_NEEDED);
+        return storageOk(c, downloadSpaceNeeded(c));
+    }
+
+    /** Cached members and resumable prefixes already occupy part of the download budget. */
+    static long downloadSpaceNeeded(Context c) {
+        return STORAGE_NEEDED - FirmwareDownload.have(c);
     }
 
     /** Room to install from an IPSW on the phone (STORAGE_NEEDED_LOCAL). */

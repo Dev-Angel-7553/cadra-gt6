@@ -92,7 +92,13 @@ final class FirmwareDownload {
     /** How much is on the device: what the guide shows before a download starts again. */
     static long have(Context c) {
         long n = 0;
-        for (String m : MEMBERS) n += file(c, m).exists() ? sizeOf(m) : part(c, m).length();
+        for (String m : MEMBERS) {
+            long size = sizeOf(m);
+            long partial = part(c, m).length();
+            // fetch() discards an oversized partial before resuming it.
+            if (file(c, m).isFile()) n += size;
+            else if (partial <= size) n += partial;
+        }
         return n;
     }
 

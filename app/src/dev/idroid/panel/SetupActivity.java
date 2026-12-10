@@ -209,7 +209,8 @@ public final class SetupActivity extends Activity {
         String free = Setup.bytes(Setup.freeStorage(this));
         item(R.string.device_storage, Kernel.hasFirmware(this) ? getString(R.string.device_storage_installed, free)
                 : storage ? getString(R.string.device_storage_ok, free)
-                : storageLocal ? getString(R.string.device_storage_local, free, Setup.bytes(Setup.STORAGE_NEEDED))
+                : storageLocal && FirmwareDownload.have(this) > 0 ? getString(R.string.device_storage_low, free, Setup.bytes(Setup.downloadSpaceNeeded(this)))
+                : storageLocal ? getString(R.string.device_storage_local, free, Setup.bytes(Setup.downloadSpaceNeeded(this)))
                 : getString(R.string.device_storage_low, free, Setup.bytes(Setup.STORAGE_NEEDED_LOCAL)),
                 storage ? GREEN : storageLocal ? AMBER : RED);
 
@@ -411,7 +412,7 @@ public final class SetupActivity extends Activity {
             button(body, getString(R.string.firmware_pause), v -> DownloadService.pause(this));
         } else if (!Setup.storageOk(this)) {
             text(body, getString(R.string.device_storage_low, Setup.bytes(Setup.freeStorage(this)),
-                    Setup.bytes(Setup.STORAGE_NEEDED)), 15, RED);
+                    Setup.bytes(Setup.downloadSpaceNeeded(this))), 15, RED);
             button(body, getString(R.string.retry), v -> render());
         } else {
             boolean started = FirmwareDownload.have(this) > 0;
