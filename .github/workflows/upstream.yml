@@ -37,8 +37,14 @@ jobs:
           git log --oneline "$base..$tip" > /tmp/upstream-changes
           cat /tmp/upstream-changes >> "$GITHUB_STEP_SUMMARY"
           # A branch at the unchanged upstream commit preserves ancestry even for a conflicting PR.
-          git push origin "$tip:refs/heads/$branch"
           number=$(gh pr list --head "$branch" --base gt6-dev --state open --json number --jq '.[0].number // empty')
+          if [[ -n "$number" ]]; then
+            echo "Existing integration PR #$number." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [[ -z "$(git ls-remote --heads origin "refs/heads/$branch")" ]]; then
+            git push origin "$tip:refs/heads/$branch"
+          fi
           if [[ -z "$number" ]]; then
             {
               echo "Интеграция upstream \`$tip\`, последний релиз \`$release\`."
