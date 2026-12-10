@@ -168,4 +168,5 @@
     <string name="rate_auto">Automatic</string>
     <string name="guest_rate">Guest refresh limit</string>
     <string name="graphics_restart">Changes take effect the next time iOS boots. The limit controls the guest compositor. Frame rate also depends on the workload and Android display policy.</string>
+    <string name="firmware_retain">Keep downloaded firmware after setup (%1$s of storage)</string>
 </resources>

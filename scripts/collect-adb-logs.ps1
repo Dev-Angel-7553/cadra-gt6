@@ -53,6 +53,12 @@ try {
 # Read bounded samples, emit only known tokens and counts. A saved host log can be from an earlier boot.
 $hostLines = @(Read-Adb @('shell','run-as',$Package,'tail','-n','300','files/gpu-host.log'))
 $guestLines = @(Read-Adb @('shell','run-as',$Package,'tail','-n','300','files/ikernel.log'))
+# Only report sizes for the three known cache members. Never enumerate the guest filesystem.
+$r.firmwareCacheBytes = [ordered]@{}
+foreach ($member in 'DeviceTree.d27ap.im4p','141-09773-235.dmg.aea','141-10327-223.dmg.aea') {
+    $value = Read-Adb @('shell','run-as',$Package,'stat','-c','%s',"files/firmware/$member")
+    $r.firmwareCacheBytes[$member] = if ($value -match '^\d+$') { [long]$value } else { $null }
+}
 $r.hostLogSampleAvailable = $hostLines.Count -gt 0
 $r.guestLogSampleAvailable = $guestLines.Count -gt 0
 $r.gpuHostActiveClientsInSample = @($hostLines | Where-Object { $_ -match 'calls: (backboardd|SpringBoard):' }).Count

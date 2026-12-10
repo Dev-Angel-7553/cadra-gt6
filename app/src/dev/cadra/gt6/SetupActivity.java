@@ -358,6 +358,14 @@ public final class SetupActivity extends Activity {
             updateProgress();
             return;
         }
+        if (!DownloadService.running()) {
+            android.widget.CheckBox retain = new android.widget.CheckBox(this);
+            retain.setText(getString(R.string.firmware_retain, total));
+            retain.setChecked(FirmwareInstall.retainDownloads(this));
+            retain.setOnCheckedChangeListener((box, checked) ->
+                getSharedPreferences("firmware", MODE_PRIVATE).edit().putBoolean("retainDownloads", checked).apply());
+            body.addView(retain);
+        }
         if (!DownloadService.running() && !FirmwareDownload.downloaded(this)
                 && FirmwareDownload.have(this) == 0 && Setup.storageOkLocal(this)) {
             if (FirmwareInstall.status.phase == FirmwareInstall.Phase.FAILED && !FirmwareDownload.downloaded(this))

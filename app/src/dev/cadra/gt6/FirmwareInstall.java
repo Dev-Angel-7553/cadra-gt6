@@ -104,6 +104,9 @@ final class FirmwareInstall {
                     "-ikernel", libs + "/libikernel.so")
                     .directory(home)
                     .redirectError(new File(home, "fwprep.log"));
+            // Keep the source until the prepared directory has been committed. A failed
+            // rename must remain retryable without another download.
+            if (fd == null) b.command().add("-keep");
             if (fd != null) {
                 try { Os.lseek(fd.getFileDescriptor(), 0, OsConstants.SEEK_SET); }
                 catch (android.system.ErrnoException e) { throw new IOException("Select a local, seekable IPSW file", e); }
@@ -150,6 +153,7 @@ final class FirmwareInstall {
             if (exit != 0 || !finished) throw new IOException(lastError != null ? lastError : "fwprep exited with " + exit);
             if (root.exists() && !deleteTree(root)) throw new IOException("cannot remove the old " + root);
             if (!staging.renameTo(root)) throw new IOException("cannot rename " + staging);
+            if (fd == null && !retainDownloads(context)) releaseInstallImages(context);
             status.done = total();
             status.phase = Phase.DONE;
             Log.i(TAG, "firmware installed");
@@ -170,6 +174,19 @@ final class FirmwareInstall {
             if (local != null) {
                 new File(FirmwareDownload.dir(context), "DeviceTree.d27ap.im4p.local").delete();
                 if (status.phase != Phase.DONE) deleteTree(staging);
+            }
+        }
+    }
+
+    static boolean retainDownloads(Context c) {
+        return c.getSharedPreferences("firmware", Context.MODE_PRIVATE).getBoolean("retainDownloads", false);
+    }
+
+    private static void releaseInstallImages(Context c) {
+        for (String name : new String[]{FirmwareDownload.SYSTEM, FirmwareDownload.CRYPTEX}) {
+            File image = FirmwareDownload.file(c, name);
+            for (File f : new File[]{image, new File(image.getPath() + ".key")}) {
+                if (f.exists() && !f.delete()) Log.w(TAG, "cached firmware member could not be released");
             }
         }
     }
