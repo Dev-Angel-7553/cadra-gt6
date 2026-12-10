@@ -12,7 +12,6 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.io.RandomAccessFile;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Enumeration;
@@ -48,6 +47,8 @@ final class Gpu {
         if (!host.exists() || new File(home, "no-gpu").exists()) return Collections.emptyList();
         File dir = new File(home, "gpu"), log = new File(home, "gpu-host.log");
         new File(dir, "tmp").mkdirs();
+        Process p = null;
+        boolean ready = false;
         try {
             installBundle(c, new File(home, "root/System/Library/Extensions/reims-graphics.bundle"));
             log.delete();
@@ -67,19 +68,22 @@ final class Gpu {
             // The library keeps its caches (compiled pipelines) under HOME.
             b.environment().put("HOME", dir.getPath());
             b.environment().put("TMPDIR", new File(dir, "tmp").getPath());
-            Process p = b.start();
+            p = b.start();
             // It listens once it has its device: a moment where there is one.
-            for (int i = 0; i < 150 && p.isAlive(); i++) {
-                if (says(log, "listening on")) {
-                    Log.i(TAG, "the GPU's host is up");
-                    return options(c);
-                }
-                Thread.sleep(100);
+            if (waitForHost(p, log)) {
+                List<String> args = options(c);
+                ready = true;
+                Log.i(TAG, "the GPU's host is up");
+                return args;
             }
-            p.destroy();
             Log.w(TAG, "the GPU's host did not start (files/gpu-host.log): drawing on the CPU");
-        } catch (IOException | InterruptedException e) {
+        } catch (IOException e) {
             Log.w(TAG, "no GPU's host: drawing on the CPU", e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            Log.w(TAG, "GPU startup interrupted: drawing on the CPU", e);
+        } finally {
+            if (!ready && p != null) p.destroy();
         }
         return Collections.emptyList();
     }
@@ -106,14 +110,14 @@ final class Gpu {
             b.environment().put("HOME", dir.getPath());
             b.environment().put("TMPDIR", new File(dir, "tmp").getPath());
             p = b.start();
-            for (int i = 0; i < 150 && p.isAlive(); i++) {
-                if (says(log, "listening on")) return Probe.YES;
-                Thread.sleep(100);
-            }
+            if (waitForHost(p, log)) return Probe.YES;
             Log.w(TAG, "the GPU's host did not start (files/gpu-probe.log)");
-            return says(log, "listening on") ? Probe.YES : Probe.REFUSED;
-        } catch (IOException | InterruptedException e) {
+            return Probe.REFUSED;
+        } catch (IOException e) {
             Log.w(TAG, "the GPU's host did not start", e);
+            return Probe.REFUSED;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
             return Probe.REFUSED;
         } finally {
             if (p != null) p.destroy();
@@ -172,13 +176,30 @@ final class Gpu {
         }
     }
 
-    private static boolean says(File log, String what) {
-        try (RandomAccessFile r = new RandomAccessFile(log, "r")) {
-            byte[] b = new byte[(int) Math.min(r.length(), 65536)];
-            r.readFully(b);
-            return new String(b, java.nio.charset.StandardCharsets.ISO_8859_1).contains(what);
-        } catch (IOException e) {
-            return false;
+    static boolean waitForHost(Process p, File log) throws IOException, InterruptedException {
+        // ProcessBuilder opens the redirected file before start() returns. Consume each
+        // byte once, keeping the marker match across read and polling boundaries.
+        byte[] marker = "listening on".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+        byte[] buffer = new byte[4096];
+        int matched = 0;
+        long deadline = System.nanoTime() + 15_000_000_000L;
+        try (InputStream in = new java.io.FileInputStream(log)) {
+            while (p.isAlive() && System.nanoTime() < deadline) {
+                int n = in.read(buffer);
+                if (n < 0) {
+                    Thread.sleep(100);
+                    continue;
+                }
+                for (int i = 0; i < n; i++) {
+                    if (buffer[i] == marker[matched]) {
+                        if (++matched == marker.length) return p.isAlive();
+                    } else {
+                        // The initial 'l' occurs only once in "listening on".
+                        matched = buffer[i] == marker[0] ? 1 : 0;
+                    }
+                }
+            }
         }
+        return false;
     }
 }

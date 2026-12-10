@@ -1,0 +1,26 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package dev.cadra.gt6;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+
+public class HostReadyTest {
+    public static void main(String[] args) throws Exception {
+        File log = File.createTempFile("cadra-gpu-", ".log");
+        Process host = new ProcessBuilder("sleep", "30").start();
+        try {
+            try (FileOutputStream out = new FileOutputStream(log)) {
+                out.write(new byte[17 * 4096 - 3]);
+                out.write("listening on".getBytes(StandardCharsets.US_ASCII));
+            }
+            if (!Gpu.waitForHost(host, log)) throw new AssertionError("late marker missed");
+            host.destroyForcibly().waitFor();
+            if (Gpu.waitForHost(host, log)) throw new AssertionError("dead host accepted");
+        } finally {
+            host.destroyForcibly();
+            Files.deleteIfExists(log.toPath());
+        }
+    }
+}
