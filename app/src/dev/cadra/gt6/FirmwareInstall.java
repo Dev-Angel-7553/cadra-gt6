@@ -151,8 +151,7 @@ final class FirmwareInstall {
                 return false;
             }
             if (exit != 0 || !finished) throw new IOException(lastError != null ? lastError : "fwprep exited with " + exit);
-            if (root.exists() && !deleteTree(root)) throw new IOException("cannot remove the old " + root);
-            if (!staging.renameTo(root)) throw new IOException("cannot rename " + staging);
+            commitRoot(staging, root);
             if (fd == null && !retainDownloads(context)) releaseInstallImages(context);
             status.done = total();
             status.phase = Phase.DONE;
@@ -175,6 +174,25 @@ final class FirmwareInstall {
                 new File(FirmwareDownload.dir(context), "DeviceTree.d27ap.im4p.local").delete();
                 if (status.phase != Phase.DONE) deleteTree(staging);
             }
+        }
+    }
+
+    static void commitRoot(File staging, File root) throws IOException {
+        if (!new File(staging, "sbin/launchd").isFile() ||
+                !new File(staging, "private/var/.data-volume").isFile()) {
+            throw new IOException("prepared firmware is incomplete");
+        }
+        // Installation only targets a new system. Never replace a bootable root or
+        // discard data from an older interrupted installation.
+        if (new File(root, "sbin/launchd").exists()) throw new IOException("firmware is already installed");
+        File saved = null;
+        if (root.exists()) {
+            saved = new File(root.getParentFile(), "root.saved-" + UUID.randomUUID());
+            if (!root.renameTo(saved)) throw new IOException("cannot preserve the previous directory");
+        }
+        if (!staging.renameTo(root)) {
+            if (saved != null && !saved.renameTo(root)) throw new IOException("previous data preserved in " + saved);
+            throw new IOException("cannot activate prepared firmware");
         }
     }
 
