@@ -1,0 +1,58 @@
+name: Attach signed test APK to draft
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing draft pre-release tag
+        required: true
+      blob:
+        description: Git blob ID of the signed APK
+        required: true
+      digest:
+        description: Expected SHA-256 of the APK
+        required: true
+permissions: {}
+jobs:
+  attach:
+    if: github.repository == 'Dev-Angel-7553/cadra-gt6' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ inputs.tag }}
+      BLOB: ${{ inputs.blob }}
+      DIGEST: ${{ inputs.digest }}
+    steps:
+      - name: Verify and attach to the existing draft
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^gt6-test-[0-9.]+$ && "$BLOB" =~ ^[0-9a-f]{40}$ && "$DIGEST" =~ ^[0-9a-f]{64}$ ]]
+          release=$(gh release view "$TAG" --json isDraft,isPrerelease,targetCommitish)
+          jq -e '.isDraft and .isPrerelease' <<<"$release" >/dev/null
+          commit=$(jq -r '.targetCommitish' <<<"$release")
+          [[ "$commit" =~ ^[0-9a-f]{40}$ ]]
+          apk="cadra-gt6-${commit:0:7}.apk"
+          gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GH_REPO/git/blobs/$BLOB" > "$apk"
+          printf '%s  %s\n' "$DIGEST" "$apk" > "$apk.sha256"
+          sha256sum -c "$apk.sha256"
+          bt="$ANDROID_HOME/build-tools/36.0.0"
+          "$bt/apksigner" verify --verbose --print-certs "$apk" > "$apk.cert.txt"
+          grep -qx 'Number of signers: 1' "$apk.cert.txt"
+          grep -qx 'Signer #1 certificate SHA-256 digest: 7323579d7375461df581c96c7e293438aec89ea9d81dfb32b061b47857b616f8' "$apk.cert.txt"
+          "$bt/aapt2" dump badging "$apk" > badging
+          grep -q "^package: name='dev.cadra.gt6' .*versionName='[^']*-g${commit:0:7}'" badging
+          # Never replace an already published asset. A partial retry can skip exact matches.
+          id=$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq ".[] | select(.tag_name == \"$TAG\" and .draft and .prerelease) | .id")
+          [[ "$id" =~ ^[0-9]+$ ]]
+          for file in "$apk" "$apk.sha256" "$apk.cert.txt"; do
+            expected="sha256:$(sha256sum "$file" | cut -d' ' -f1)"
+            previous=$(gh api "repos/$GH_REPO/releases/$id/assets" --jq ".[] | select(.name == \"$file\") | .digest")
+            if [[ -z "$previous" ]]; then
+              gh release upload "$TAG" "$file"
+            else
+              test "$previous" = "$expected"
+            fi
+          done
