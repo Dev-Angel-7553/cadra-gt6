@@ -41,7 +41,10 @@ while read -r name url rev; do
     if [ "$(git -C "$dir" rev-parse HEAD)" != "$rev" ]; then
         echo "$name: $dir is at $(git -C "$dir" rev-parse --short HEAD), the patch is against ${rev:0:7}"
         status=1
-    elif git -C "$dir" diff --full-index | cmp -s - "$patch"; then
+    # Git versions use different function names after the second @@ for Objective-C++.
+    # Ignore just that description; compare every blob ID, mode, pathname and content line.
+    elif diff -q <(git -C "$dir" diff HEAD --full-index | sed -E 's/^(@@ .* @@).*/\1/') \
+                 <(sed -E 's/^(@@ .* @@).*/\1/' "$patch") >/dev/null; then
         echo "$name: matches gpu/patches/$name.patch"
     else
         echo "$name: $dir differs from gpu/patches/$name.patch (gpu-sources.sh save writes its changes there)"
