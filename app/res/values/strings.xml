@@ -161,4 +161,11 @@
     <string name="update_available">Version %1$s is available</string>
     <string name="update_failed">Could not check: %1$s</string>
 
+    <string name="graphics">Graphics</string>
+    <string name="graphics_backend">Renderer</string>
+    <string name="gpu_auto">Automatic (Vulkan when available)</string>
+    <string name="gpu_software">Software (CPU)</string>
+    <string name="rate_auto">Automatic</string>
+    <string name="guest_rate">Guest refresh limit</string>
+    <string name="graphics_restart">Changes take effect the next time iOS boots. The limit controls the guest compositor. Frame rate also depends on the workload and Android display policy.</string>
 </resources>

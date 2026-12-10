@@ -32,7 +32,7 @@ import java.io.InputStream;
  * own (AndroidManifest.xml), so that opening it leaves iOS's where it is.
  */
 public final class SettingsActivity extends Activity {
-    private enum Page { MAIN, ABOUT, LICENSES, TEXT }
+    private enum Page { MAIN, GRAPHICS, ABOUT, LICENSES, TEXT }
 
     private static final int WHITE = 0xFFF5F5F7, GREY = 0xFF8E8E93, GREEN = 0xFF3DDC84, RED = 0xFFFF453A,
             CARD = 0xFF1C1C1E, LINE = 0xFF38383A;
@@ -127,6 +127,7 @@ public final class SettingsActivity extends Activity {
         updateDetail = logsDetail = null;
         switch (page) {
             case MAIN: main(); break;
+            case GRAPHICS: graphics(); break;
             case ABOUT: about(); break;
             case LICENSES: licenses(); break;
             case TEXT: text(); break;
@@ -138,6 +139,7 @@ public final class SettingsActivity extends Activity {
     private void main() {
         title.setText(R.string.settings_title);
         LinearLayout g = group(null);
+        row(g, getString(R.string.graphics), null, v -> go(Page.GRAPHICS));
         updateDetail = row(g, getString(R.string.settings_update), getString(R.string.settings_version, version()), v -> checkUpdate());
         if (checking) updateDetail.setText(R.string.update_checking);
         g = group(null);
@@ -147,6 +149,39 @@ public final class SettingsActivity extends Activity {
         g = group(null);
         row(g, getString(R.string.settings_about), null, v -> go(Page.ABOUT));
         row(g, getString(R.string.settings_licenses), null, v -> go(Page.LICENSES));
+    }
+
+    private void graphics() {
+        title.setText(R.string.graphics);
+        android.content.SharedPreferences prefs = Gpu.preferences(this);
+        LinearLayout g = group(null);
+        boolean software = prefs.getBoolean("software", false);
+        String[] modes = {getString(R.string.gpu_auto), getString(R.string.gpu_software)};
+        row(g, getString(R.string.graphics_backend), modes[software ? 1 : 0], v ->
+            new android.app.AlertDialog.Builder(this).setTitle(R.string.graphics_backend)
+                .setSingleChoiceItems(modes, software ? 1 : 0, (dialog, i) -> {
+                    prefs.edit().putBoolean("software", i == 1).apply();
+                    dialog.dismiss();
+                    render();
+                }).show());
+        int max = software ? 60 : Gpu.displayMaxHz(this);
+        java.util.List<Integer> rates = new java.util.ArrayList<>();
+        rates.add(0);
+        for (int rate : new int[]{30, 60, 90, 120}) if (rate <= max) rates.add(rate);
+        String[] labels = new String[rates.size()];
+        labels[0] = getString(R.string.rate_auto);
+        for (int i = 1; i < rates.size(); ++i) labels[i] = rates.get(i) + " Hz";
+        int cap = prefs.getInt("capHz", 0);
+        int index = rates.indexOf(cap);
+        String detail = cap == 0 ? labels[0] : Gpu.guestHz(cap, max, !software) + " Hz";
+        row(g, getString(R.string.guest_rate), detail, v ->
+            new android.app.AlertDialog.Builder(this).setTitle(R.string.guest_rate)
+                .setSingleChoiceItems(labels, index, (dialog, i) -> {
+                    prefs.edit().putInt("capHz", rates.get(i)).apply();
+                    dialog.dismiss();
+                    render();
+                }).show());
+        paragraph(getString(R.string.graphics_restart));
     }
 
     private void about() {

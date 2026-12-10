@@ -3,6 +3,7 @@
 package dev.cadra.gt6;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.hardware.display.DisplayManager;
 import android.util.Log;
 import android.view.Display;
@@ -34,6 +35,10 @@ final class Gpu {
     private static final String BUNDLE = "assets/gpu/reims-graphics.bundle/";
     static final String[] PROGRAMS = {"libgpuhost.so", "libreims_vgpu_compile.so", "libidroidrelay.so"};
 
+    static SharedPreferences preferences(Context c) {
+        return c.getSharedPreferences("graphics", Context.MODE_PRIVATE);
+    }
+
     private Gpu() { }
 
     /**
@@ -44,7 +49,10 @@ final class Gpu {
     static List<String> start(Context c, File home) {
         String libs = c.getApplicationInfo().nativeLibraryDir;
         File host = new File(libs, "libgpuhost.so");
-        if (!host.exists() || new File(home, "no-gpu").exists()) return Collections.emptyList();
+        if (!host.exists() || new File(home, "no-gpu").exists() || preferences(c).getBoolean("software", false)) {
+            Log.i(TAG, "GPU unavailable or disabled: drawing on the CPU");
+            return Collections.emptyList();
+        }
         File dir = new File(home, "gpu"), log = new File(home, "gpu-host.log");
         new File(dir, "tmp").mkdirs();
         Process p = null;
@@ -71,7 +79,7 @@ final class Gpu {
             p = b.start();
             // It listens once it has its device: a moment where there is one.
             if (waitForHost(p, log)) {
-                List<String> args = options(c);
+                List<String> args = options();
                 ready = true;
                 Log.i(TAG, "the GPU's host is up");
                 return args;
@@ -125,19 +133,29 @@ final class Gpu {
     }
 
     /** What scripts/boot-gpu.sh gives ikernel, and why, is said there. */
-    private static List<String> options(Context c) {
+    private static List<String> options() {
         List<String> o = new ArrayList<>();
         Collections.addAll(o, "--gpu", SOCKET, "--gpu-not", "cameracaptured",
                 "--guest-env", "CA_DISABLE_PRECOMPILED_PIPELINES=1",
                 "--guest-env", "CA_DISABLE_COMPRESSED_CG_IMAGES=1",
                 "--guest-env", "RB_DISABLE_GPU=1",
                 "--guest-env", "CA_DISABLE_COMPUTE_BLUR=1");
-        // iOS draws as often as this screen refreshes at its fastest.
-        float fastest = 0;
-        Display d = c.getSystemService(DisplayManager.class).getDisplay(Display.DEFAULT_DISPLAY);
-        if (d != null) for (Display.Mode m : d.getSupportedModes()) fastest = Math.max(fastest, m.getRefreshRate());
-        if (Math.round(fastest) > 60) Collections.addAll(o, "--refresh", String.valueOf(Math.round(fastest)));
         return o;
+    }
+
+    static int displayMaxHz(Context c) {
+        Display d = c.getSystemService(DisplayManager.class).getDisplay(Display.DEFAULT_DISPLAY);
+        float fastest = 60;
+        if (d != null) {
+            for (Display.Mode mode : d.getSupportedModes()) fastest = Math.max(fastest, mode.getRefreshRate());
+        }
+        return Math.round(fastest);
+    }
+
+    // Keep the upstream defaults for Auto: fastest on GPU, 60 on CPU.
+    static int guestHz(int cap, int maximum, boolean hardware) {
+        int automatic = hardware ? Math.min(240, maximum) : 60;
+        return cap == 30 || cap == 60 || cap == 90 || cap == 120 ? Math.min(cap, automatic) : automatic;
     }
 
     /** The bundle's files out of the package into `to`, where they differ. */

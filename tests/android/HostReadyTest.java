@@ -8,6 +8,9 @@ import java.nio.file.Files;
 
 public class HostReadyTest {
     public static void main(String[] args) throws Exception {
+        if (Gpu.guestHz(0, 120, true) != 120 || Gpu.guestHz(0, 120, false) != 60 ||
+                Gpu.guestHz(90, 60, true) != 60 || Gpu.guestHz(30, 120, false) != 30 ||
+                Gpu.guestHz(60, 120, true) != 60) throw new AssertionError("guest refresh selection");
         File log = File.createTempFile("cadra-gpu-", ".log");
         Process host = new ProcessBuilder("sleep", "30").start();
         try {

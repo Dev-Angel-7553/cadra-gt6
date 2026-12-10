@@ -49,7 +49,10 @@ final class Kernel {
         cmd.add("--root");
         cmd.add(new File(home, "root").getPath());
         GuestFiles.install(c, new File(home, "root"));  // the speaker's driver, the app installer, an 8-bit framebuffer
-        cmd.addAll(Gpu.start(c, home));  // hardware rendering, where the GPU's host starts
+        java.util.List<String> gpu = Gpu.start(c, home);
+        cmd.addAll(gpu);
+        int hz = Gpu.guestHz(Gpu.preferences(c).getInt("capHz", 0), Gpu.displayMaxHz(c), !gpu.isEmpty());
+        if (hz != 60) java.util.Collections.addAll(cmd, "--refresh", String.valueOf(hz));
         cmd.addAll(lines(new File(home, "ikernel.args")));
         java.util.List<String> program = lines(new File(home, "ikernel.run"));
         if (program.isEmpty()) cmd.add("/sbin/launchd"); else cmd.addAll(program);
