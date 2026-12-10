@@ -11,6 +11,8 @@ $adb = (Get-Command adb -ErrorAction SilentlyContinue | Select-Object -First 1).
 if (!$adb -and (Test-Path .\adb.exe)) { $adb = (Resolve-Path .\adb.exe).Path }
 if (!$adb) { throw 'Install Android Platform Tools and run from its directory, or add adb to PATH.' }
 function Read-Adb([string[]]$Command) {
+    # Legacy Windows PowerShell turns native stderr into an ErrorRecord.
+    $ErrorActionPreference = 'Continue'
     $lines = & $adb @Command 2>$null
     if ($LASTEXITCODE -eq 0) { return $lines }
 }
@@ -40,7 +42,8 @@ $r.androidAppMemory = @(Read-Adb @('shell','dumpsys','meminfo',$Package) | Where
 $r.vulkan = @()
 try {
     $json = (Read-Adb @('shell','cmd','gpu','vkjson')) -join "`n" | ConvertFrom-Json
-    foreach ($device in $json.devices) {
+    $devices = if ($json.devices) { $json.devices } else { $json }
+    foreach ($device in $devices) {
         $p = $device.properties
         if (!$p.deviceName) { continue }
         $r.vulkan += [ordered]@{ name=$p.deviceName; apiVersion=$p.apiVersion; driverVersion=$p.driverVersion;
