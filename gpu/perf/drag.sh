@@ -21,7 +21,7 @@ OUT=$GPU_OUT
 mkdir -p "$OUT"
 # The swipes go to whatever is in front: only when that is the panel (the phone's owner
 # may have opened something else meanwhile).
-if ! adb shell 'dumpsys activity activities | grep -a topResumedActivity' | grep -q 'dev.idroid.panel/'; then
+if ! adb shell 'dumpsys activity activities | grep -a topResumedActivity' | grep -q 'dev.cadra.gt6/'; then
   echo "drag.sh: the panel is not in front; nothing sent" >&2
   exit 1
 fi
@@ -36,7 +36,7 @@ elif [ "${1:-home}" = ends ]; then
 else
   SW='for i in 1 2 3 4; do input swipe 1037 1328 183 1328 500; input swipe 183 1328 1037 1328 500; done'
 fi
-L=$(adb shell "dumpsys SurfaceFlinger --list | grep -a -o 'iDroid panel#[0-9]*' | head -1")
+L=$(adb shell "dumpsys SurfaceFlinger --list | grep -a -o 'Cadra GT6 panel#[0-9]*' | head -1")
 n0=$(dsh "grep -a -c 'frames:' $IOS_LOG")
 adb shell "dumpsys SurfaceFlinger --latency-clear '$L'" > /dev/null
 (adb shell "su -c '$SW'" > /dev/null 2>&1 &)

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-package dev.idroid.panel;
+package dev.cadra.gt6;
 
 import android.content.ClipData;
 import android.content.Context;
@@ -43,7 +43,7 @@ import java.util.zip.ZipInputStream;
  */
 final class Installer {
     private static final String TAG = "iDroid";
-    static final String ACTION = "dev.idroid.panel.INSTALL";
+    static final String ACTION = "dev.cadra.gt6.INSTALL";
     private static final ExecutorService worker = Executors.newSingleThreadExecutor();
 
     private Installer() { }

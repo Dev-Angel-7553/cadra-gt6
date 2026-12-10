@@ -9,7 +9,7 @@
         android:shortcutLongLabel="@string/settings_title">
         <intent
             android:action="android.intent.action.VIEW"
-            android:targetPackage="dev.idroid.panel"
-            android:targetClass="dev.idroid.panel.SettingsActivity" />
+            android:targetPackage="dev.cadra.gt6"
+            android:targetClass="dev.cadra.gt6.SettingsActivity" />
     </shortcut>
 </shortcuts>
