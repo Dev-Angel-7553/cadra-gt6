@@ -2,7 +2,7 @@ name: APK
 on:
   push:
     branches: [gt6-dev, experimental]
-    paths-ignore: ['**/*.md']
+    paths-ignore: ['**/*.md', 'scripts/collect-*', 'scripts/compare-benchmarks.py', 'scripts/install-test-apk.ps1']
   pull_request:
     branches: [main, gt6-dev]
   workflow_dispatch:
@@ -82,6 +82,7 @@ jobs:
           set -euo pipefail
           scripts/build-apk.sh 2>&1 | tee build/apk.log
           if grep -q '^build-apk.sh: no' build/apk.log; then exit 1; fi
+          if test -x tests/android/run.sh; then tests/android/run.sh; fi
           # Only distribute builds with the fork's package identity.
           bt="$ANDROID_HOME/build-tools/36.0.0"
           "$bt/aapt2" dump badging build/apk/idroid.apk > build/badging.txt
@@ -101,3 +102,44 @@ jobs:
         with:
           name: apk-build-log
           path: build/apk.log
+  sign-test:
+    needs: build
+    if: github.repository == 'Dev-Angel-7553/cadra-gt6' && github.ref == 'refs/heads/gt6-dev' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && !inputs.revision
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: cadra-gt6-test
+          path: incoming
+      - id: sign
+        shell: bash
+        env:
+          STORE: ${{ secrets.CADRA_TEST_KEYSTORE }}
+          CADRA_STORE_PASSWORD: ${{ secrets.CADRA_TEST_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$STORE" && -z "$CADRA_STORE_PASSWORD" ]]; then
+            echo 'Persistent test signing is not configured. The build artifact uses a per-run key.' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          umask 077
+          key="$RUNNER_TEMP/cadra.p12"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$STORE" | base64 -d > "$key"
+          mkdir -p signed
+          apk=(incoming/*.apk)
+          name=$(basename "${apk[0]}")
+          signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          "$signer" sign --ks "$key" --ks-pass env:CADRA_STORE_PASSWORD --ks-key-alias cadra-test --out "signed/$name" "${apk[0]}"
+          "$signer" verify --verbose --print-certs "signed/$name" > signed/signature.txt
+          grep -q 'certificate SHA-256 digest: 7323579d7375461df581c96c7e293438aec89ea9d81dfb32b061b47857b616f8' signed/signature.txt
+          rm -f "signed/$name.idsig"
+          (cd signed && sha256sum "$name" > "$name.sha256")
+          echo 'ready=true' >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        if: steps.sign.outputs.ready == 'true'
+        with:
+          name: cadra-gt6-signed-test
+          path: signed/
