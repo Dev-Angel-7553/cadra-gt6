@@ -11,6 +11,6 @@
 | CPU в простое | v0.2 исправляет постоянную нагрузку Spotlight; неизвестно, какие изменения применились к установленному тому | Отдельный интервал покоя после стабилизации |
 | Сеть и сторонние приложения | В main интегрированы #96 и #97 для сети, DNS и WebKit. #36 описывает ограничение App Groups | Проверка приложения без личного аккаунта; Telegram, Apple ID и App Store пока вне подтверждённых результатов |
 
-Изучены открытые PR #22 (кэш pipeline), #71 (частота при смене Surface), #73 (кэш GPU-запросов), #85 (артефакты углов), #102 (буферы и backdrop). Перед переносом сверять их текущий статус, пересечение с f0847dc и измерения на целевом телефоне. Специальное исключение для Adreno 735 пока не обосновано.
+В v0.3 объединены #22 (кэш pipeline), #73 (кэш GPU-запросов) и #102 (буферы и backdrop). В первоначальном аудите также рассмотрены #71 (частота при смене Surface) и #85 (артефакты углов). Перед переносом сверять их текущий статус, пересечение с f0847dc и измерения на целевом телефоне. Специальное исключение для Adreno 735 пока не обосновано.
 
-[Релиз v0.2](https://github.com/tiann/iDroid/releases/tag/v0.2) · [Разбор артефактов upstream](https://github.com/tiann/iDroid/blob/f0847dc/docs/gpu/in-place-attachment-reads.md) · [Issues](https://github.com/tiann/iDroid/issues) · [Pull requests](https://github.com/tiann/iDroid/pulls)
+[Релиз v0.3](https://github.com/tiann/iDroid/releases/tag/v0.3) · [Релиз v0.2](https://github.com/tiann/iDroid/releases/tag/v0.2) · [Разбор артефактов upstream](https://github.com/tiann/iDroid/blob/f0847dc/docs/gpu/in-place-attachment-reads.md) · [Issues](https://github.com/tiann/iDroid/issues) · [Pull requests](https://github.com/tiann/iDroid/pulls)

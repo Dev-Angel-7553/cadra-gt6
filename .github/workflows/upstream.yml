@@ -9,7 +9,7 @@ concurrency:
 permissions: {}
 jobs:
   sync:
-    if: github.repository == 'Dev-Angel-7553/cadra-gt6'
+    if: github.repository == 'Dev-Angel-7553/cadra-gt6' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -20,17 +20,25 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: gt6-dev
+          token: ${{ secrets.CADRA_SYNC_TOKEN || github.token }}
           fetch-depth: 0
       - id: sync
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.CADRA_SYNC_TOKEN || github.token }}
         run: |
           set -euo pipefail
           git fetch --no-tags https://github.com/tiann/iDroid.git refs/heads/main
           tip=$(git rev-parse FETCH_HEAD)
           release=$(gh api repos/tiann/iDroid/releases/latest --jq '.tag_name')
           echo "Upstream main: $tip; latest release: $release" >> "$GITHUB_STEP_SUMMARY"
-          git push origin "$tip:refs/heads/upstream-sync"
+          if ! git push origin "$tip:refs/heads/upstream-sync" 2> /tmp/sync-error; then
+            cat /tmp/sync-error >&2
+            if grep -q 'without .*workflows.* permission' /tmp/sync-error; then
+              echo "GitHub requires Workflows: write to mirror this upstream revision. See UPSTREAM_SYNC.md." >> "$GITHUB_STEP_SUMMARY"
+              echo "https://github.com/tiann/iDroid/compare/$(git rev-parse origin/upstream-sync)...$tip" >> "$GITHUB_STEP_SUMMARY"
+            fi
+            exit 1
+          fi
           if git merge-base --is-ancestor "$tip" HEAD; then exit 0; fi
           branch="integration/upstream-$tip"
           base=$(git merge-base HEAD "$tip")
