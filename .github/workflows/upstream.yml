@@ -1,0 +1,71 @@
+name: Upstream
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+concurrency:
+  group: upstream-sync
+  cancel-in-progress: false
+permissions: {}
+jobs:
+  sync:
+    if: github.repository == 'Dev-Angel-7553/cadra-gt6'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      revision: ${{ steps.sync.outputs.revision }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: gt6-dev
+          fetch-depth: 0
+      - id: sync
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags https://github.com/tiann/iDroid.git refs/heads/main
+          tip=$(git rev-parse FETCH_HEAD)
+          release=$(gh api repos/tiann/iDroid/releases/latest --jq '.tag_name')
+          echo "Upstream main: $tip; latest release: $release" >> "$GITHUB_STEP_SUMMARY"
+          git push origin "$tip:refs/heads/upstream-sync"
+          if git merge-base --is-ancestor "$tip" HEAD; then exit 0; fi
+          branch="integration/upstream-$tip"
+          base=$(git merge-base HEAD "$tip")
+          git log --oneline "$base..$tip" > /tmp/upstream-changes
+          cat /tmp/upstream-changes >> "$GITHUB_STEP_SUMMARY"
+          # A branch at the unchanged upstream commit preserves ancestry even for a conflicting PR.
+          git push origin "$tip:refs/heads/$branch"
+          number=$(gh pr list --head "$branch" --base gt6-dev --state open --json number --jq '.[0].number // empty')
+          if [[ -z "$number" ]]; then
+            {
+              echo "Интеграция upstream \`$tip\`, последний релиз \`$release\`."
+              echo
+              echo 'Проверить пересечение с патчами GT6, GPU fallback и запуск на RMX3851.'
+              echo
+              echo '~~~'
+              cat /tmp/upstream-changes
+              echo '~~~'
+              if ! git merge-tree --write-tree HEAD "$tip" >/tmp/merge-report; then
+                echo 'Требуется ручное разрешение конфликтов.'
+                sed -n '/^CONFLICT/p' /tmp/merge-report
+              fi
+            } > /tmp/pr-body
+            gh pr create --base gt6-dev --head "$branch" --title "Sync upstream ${tip:0:12}" --body-file /tmp/pr-body
+            number=$(gh pr view "$branch" --json number --jq .number)
+          fi
+          if git merge-tree --write-tree HEAD "$tip" >/dev/null; then
+            echo "revision=refs/pull/$number/merge" >> "$GITHUB_OUTPUT"
+          else
+            echo "PR #$number: resolve conflicts on the integration branch before building." >> "$GITHUB_STEP_SUMMARY"
+          fi
+  test:
+    needs: sync
+    if: needs.sync.outputs.revision != ''
+    permissions:
+      contents: read
+    uses: ./.github/workflows/apk.yml
+    with:
+      revision: ${{ needs.sync.outputs.revision }}
