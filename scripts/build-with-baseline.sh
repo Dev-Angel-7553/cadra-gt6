@@ -3,10 +3,10 @@
 # Local Android build using the unchanged iOS components and Vulkan library from
 # the pinned upstream CI APK. See BUILD.md for provenance and the full-source build.
 set -euo pipefail
-apk=$(realpath "${1:?path to iDroid-79278cf.apk}")
+apk=$(realpath "${1:?path to iDroid-v0.3.apk}")
 cd "$(dirname "$0")/.."
-base=79278cf727e75bc5b0904362b983cee4d5767127
-expected=e7871b00888195f6aeb31793444731e014ce6a13b01a5972db6e7be9e5ad73c8
+base=ae57c0a5fd41204ea7eabccea0b860c854cfd328
+expected=e8e0abcc40bfe0822dad0cde993fae8ec86a0676eb906d167b61eb92451100e8
 printf '%s  %s\n' "$expected" "$apk" | sha256sum -c -
 git diff --exit-code "$base" -- guest gpu/patches gpu/bundle scripts/build-audio.sh scripts/build-dns.sh scripts/build-installer.sh scripts/build-gpu.sh
 pins() { sed -n '/^SOURCES=/,/metal2vulkan https:/p'; }

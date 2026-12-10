@@ -16,7 +16,7 @@ O=build/apk
 # is the number of commits, which only grows. Without git (a source archive) VERSION_NAME and
 # VERSION_CODE give them.
 if [ -z "$VERSION_NAME" ]; then
-  VERSION_NAME="$(git describe --tags --match 'v[0-9]*' --dirty 2>/dev/null | sed 's/^v//')"
+  VERSION_NAME="$(git describe --tags --match 'v[0-9]*' --match 'upstream/v[0-9]*' --dirty 2>/dev/null | sed -e 's|^upstream/||' -e 's/^v//')"
   [ -n "$VERSION_NAME" ] || { VERSION_NAME=0.0-unknown; echo "build-apk.sh: no git tag: version $VERSION_NAME"; }
 fi
 if [ -z "$VERSION_CODE" ]; then
@@ -106,7 +106,7 @@ mkdir -p "$O/assets" && cp LICENSE "$O/assets/LICENSE"
 # One signing key for every build, so a new build installs over the last one.
 KS=build/debug.keystore
 [ -f "$KS" ] || keytool -genkeypair -keystore "$KS" -storepass android -keypass android -alias debug -keyalg RSA \
-  -keysize 2048 -validity 10000 -dname "CN=iDroid debug" >/dev/null 2>&1
+  -keysize 2048 -validity 10000 -dname "CN=Cadra GT6 CI" >/dev/null 2>&1
 "$BT/apksigner" sign --ks "$KS" --ks-pass pass:android --key-pass pass:android --out "$O/idroid.apk" "$O/aligned.apk"
 ls -l "$O/idroid.apk"
 echo "build-apk.sh: version $VERSION_NAME ($VERSION_CODE)"

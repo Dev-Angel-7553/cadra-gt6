@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Compare local Cadra JSON/ZIP reports. Times are SurfaceFlinger presents on the panel layer."""
 import argparse
 import json
