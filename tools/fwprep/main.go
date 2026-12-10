@@ -44,6 +44,11 @@ func main() {
 		err = dataCmd(os.Args[2:])
 	case "decrypt":
 		err = decryptCmd(os.Args[2:])
+	case "framebuffer":
+		if len(os.Args) != 3 {
+			usage()
+		}
+		err = ensureFramebufferPreference(os.Args[2])
 	case "job":
 		err = jobCmd(os.Args[2:])
 	default:
@@ -64,6 +69,7 @@ func usage() {
        fwprep cache [-from SRC | -patch-only] [-ldar] [-nopauth] DIR
        fwprep registry DEVICETREE OUT.bin
        fwprep data -root DIR -ikernel PATH [-lockscreen]
+       fwprep framebuffer ROOT
        fwprep job -root DIR`)
 	os.Exit(2)
 }
