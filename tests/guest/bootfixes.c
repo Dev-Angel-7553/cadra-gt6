@@ -206,6 +206,19 @@ int main(void) {
     bad += !ok;
   }
 
+  // Settings calls SCNetworkInterfaceCopyAll at startup. InterfaceNamer needs this
+  // service before it can signal that network interface enumeration is complete.
+  {
+    io_service_t stack = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IONetworkStack"));
+    CFTypeRef provider = stack ? IORegistryEntryCreateCFProperty(stack, CFSTR("IOProviderClass"),
+                                                                 kCFAllocatorDefault, 0) : NULL;
+    int ok = provider && CFEqual(provider, CFSTR("IOResources"));
+    printf("iokit network stack for Settings -> %s\n", ok ? "ok" : "FAIL");
+    if (provider) CFRelease(provider);
+    if (stack) IOObjectRelease(stack);
+    bad += !ok;
+  }
+
   // 9. fsync validates fd (no-op on open fd, EBADF on invalid fd) and sync returns cleanly.
   {
     char tmpl[] = "/tmp/idroid_fsync_XXXXXX";
