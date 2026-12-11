@@ -1,0 +1,40 @@
+name: Publish Telegram 10.0.3 IPA for Cadra
+on:
+  push:
+    branches: [release/telegram-10.0.3-ipa]
+    paths: [.github/workflows/telegram-ipa.yml]
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'Dev-Angel-7553/cadra-gt6'
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: Dev-Angel-7553/cadra-gt6
+    steps:
+      - name: Verify the upstream IPA and publish its uncompressed copy
+        run: |
+          set -euo pipefail
+          tag=gt6-test-20261211.2
+          file=Telegram-10.0.3-Cadra.ipa
+          expected=5ebd4fe1dd6825ff1b541290275957a4e7e79697e68a4c727af2984acac6cc8b
+          gh release download build-26855 -R TelegramMessenger/Telegram-iOS -p Telegram.ipa
+          echo 'ed0681d844e662733f965ba7eb84a59ce80d5d799080f3dc44899ad0c27b21db  Telegram.ipa' | sha256sum -c -
+          python3 - "$file" <<'PY'
+          import copy
+          import sys
+          from zipfile import ZIP_STORED, ZipFile
+
+          with ZipFile("Telegram.ipa") as source, ZipFile(sys.argv[1], "w") as target:
+              for entry in source.infolist():
+                  target.writestr(copy.copy(entry), source.read(entry), compress_type=ZIP_STORED)
+              target.comment = source.comment
+          PY
+          echo "$expected  $file" | sha256sum -c -
+          previous=$(gh api "repos/$GH_REPO/releases/tags/$tag" --jq ".assets[] | select(.name == \"$file\") | .digest")
+          if [[ -z "$previous" ]]; then
+            gh release upload "$tag" "$file#Telegram 10.0.3 · IPA без сжатия для Cadra"
+          else
+            test "$previous" = "sha256:$expected"
+          fi
