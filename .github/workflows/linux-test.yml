@@ -21,7 +21,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p build/upstream
-          gh release download v0.3 --repo tiann/iDroid --pattern iDroid-v0.3.apk --dir build/upstream
+          gh release download v0.5 --repo tiann/iDroid --pattern iDroid-v0.5.apk --dir build/upstream
       - name: Compile and test
         run: |
           export ANDROID_NDK="$ANDROID_HOME/ndk/29.0.14206865"
@@ -29,7 +29,7 @@ jobs:
             "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'ndk;29.0.14206865'
           fi
           (cd tools/fwprep && go test ./...)
-          scripts/build-with-baseline.sh build/upstream/iDroid-v0.3.apk
+          scripts/build-with-baseline.sh build/upstream/iDroid-v0.5.apk
           cd build/apk
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs idroid.apk > signature.txt
           sha256sum idroid.apk > idroid.apk.sha256

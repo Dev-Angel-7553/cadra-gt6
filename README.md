@@ -1,6 +1,6 @@
 # Cadra GT6
 
-Независимый форк [iDroid](https://github.com/tiann/iDroid) для Realme GT 6 Global (RMX3851). Он запускает пользовательское пространство iOS через ikernel на Android ARM64. Первый этап опирался на upstream 79278cf. Интеграция v0.3 и изменений до bf5d205 проходит через [PR #1](https://github.com/Dev-Angel-7553/cadra-gt6/pull/1). Apple IPSW загружается отдельно. Код iDroid распространяется под GPL-3.0-or-later. Правила оригинального имени и изображения приведены в [TRADEMARKS.md](TRADEMARKS.md).
+Независимый форк [iDroid](https://github.com/tiann/iDroid) для Realme GT 6 Global (RMX3851). Он запускает пользовательское пространство iOS через ikernel на Android ARM64. Эта тестовая версия объединяет Cadra GT6 с iDroid v0.5. Apple IPSW загружается отдельно. Код iDroid распространяется под GPL-3.0-or-later. Правила оригинального имени и изображения приведены в [TRADEMARKS.md](TRADEMARKS.md).
 
 **Тестовый код и скрипты находятся в [gt6-dev](https://github.com/Dev-Angel-7553/cadra-gt6/tree/gt6-dev).** Ветка main содержит процесс сборки, правила синхронизации и документацию. Перенос изменений приложения в стабильную ветку требует проверки на RMX3851.
 

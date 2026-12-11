@@ -16,11 +16,11 @@ public class HostReadyTest {
         try {
             try (FileOutputStream out = new FileOutputStream(log)) {
                 out.write(new byte[17 * 4096 - 3]);
-                out.write("listening on".getBytes(StandardCharsets.US_ASCII));
+                out.write("gpu-host: listening on @test\n".getBytes(StandardCharsets.US_ASCII));
             }
-            if (!Gpu.waitForHost(host, log)) throw new AssertionError("late marker missed");
+            if (!Gpu.listens(host, log, 0, "@test")) throw new AssertionError("late marker missed");
             host.destroyForcibly().waitFor();
-            if (Gpu.waitForHost(host, log)) throw new AssertionError("dead host accepted");
+            if (Gpu.listens(host, log, 0, "@test")) throw new AssertionError("dead host accepted");
         } finally {
             host.destroyForcibly();
             Files.deleteIfExists(log.toPath());
