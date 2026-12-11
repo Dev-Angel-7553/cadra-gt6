@@ -3,6 +3,8 @@
 // Loopback needs no external network. Pass a port to also fetch a local HTTP test page.
 #include <arpa/inet.h>
 #include <errno.h>
+#include <ifaddrs.h>
+#include <net/if_dl.h>
 #include <fcntl.h>
 #include <poll.h>
 #include <stdio.h>
@@ -20,10 +22,29 @@ static int sockopts_and_close_reuse(void);
 static int listener(void);
 static int http(int port);
 
+// Telegram enumerates the guest's interfaces during startup.
+static int interface_list(void) {
+  struct ifaddrs *list = NULL;
+  if (getifaddrs(&list) != 0) {
+    perror("getifaddrs");
+    return 1;
+  }
+  int found = 0;
+  for (const struct ifaddrs *it = list; it; it = it->ifa_next) {
+    if (it->ifa_addr && it->ifa_addr->sa_family == AF_LINK && strcmp(it->ifa_name, "en0") == 0) {
+      const struct sockaddr_dl *link = (const struct sockaddr_dl *)it->ifa_addr;
+      if (link->sdl_index == 4) found = 1;
+    }
+  }
+  freeifaddrs(list);
+  if (!found) fprintf(stderr, "getifaddrs: en0 missing\n");
+  return !found;
+}
+
 int main(int argc, char** argv) {
   struct sockaddr_in v4 = {.sin_len = sizeof v4, .sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
   struct sockaddr_in6 v6 = {.sin6_len = sizeof v6, .sin6_family = AF_INET6, .sin6_addr = IN6ADDR_LOOPBACK_INIT};
-  int bad = datagram((struct sockaddr*)&v4) | datagram((struct sockaddr*)&v6) | sockopts_and_close_reuse() |
+  int bad = interface_list() | datagram((struct sockaddr*)&v4) | datagram((struct sockaddr*)&v6) | sockopts_and_close_reuse() |
             listener();
   if (argc == 2) bad |= http(atoi(argv[1]));
   puts(bad ? "FAILED" : "done");
