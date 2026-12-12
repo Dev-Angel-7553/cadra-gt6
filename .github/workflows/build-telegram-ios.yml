@@ -17,7 +17,7 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 350
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           repository: TelegramMessenger/Telegram-iOS
           ref: ${{ env.TELEGRAM_REV }}
@@ -32,22 +32,35 @@ jobs:
           test "$(python3 -c 'import json; print(json.load(open("versions.json"))["app"])')" = "$APP_VERSION"
           df -h .
 
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
+        id: cache
         with:
           path: ~/telegram-bazel-cache
-          key: telegram-ios-${{ runner.arch }}-xcode27-${{ env.TELEGRAM_REV }}-v1
+          key: telegram-ios-${{ runner.arch }}-xcode27-${{ env.TELEGRAM_REV }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             telegram-ios-${{ runner.arch }}-xcode27-
 
       - name: Build the arm64 device IPA
         run: |
-          python3 build-system/Make/ImportCertificates.py --path build-system/fake-codesigning/certs
+          # Produce the device archive for the Cadra guest without Apple provisioning.
+          cat >> .bazelrc <<'EOF'
+          build --//Telegram:disableProvisioningProfiles
+          build --features=disable_legacy_signing
+          build --experimental_disk_cache_gc_max_size=4G
+          EOF
           git fetch --unshallow --no-tags --filter=blob:none origin "$TELEGRAM_REV"
           build_number=$(( $(git rev-list --count HEAD) + $(cat build_number_offset) ))
           python3 -u build-system/Make/Make.py --cacheDir="$HOME/telegram-bazel-cache" build \
             --configuration=release_arm64 --buildNumber="$build_number" \
             --configurationPath=build-system/appstore-configuration.json \
             --codesigningInformationPath=build-system/fake-codesigning
+
+      - name: Save reusable build outputs
+        if: ${{ !cancelled() && steps.cache.outcome == 'success' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ~/telegram-bazel-cache
+          key: ${{ steps.cache.outputs.cache-primary-key }}
 
       - name: Package and verify the Cadra download
         run: |
@@ -103,4 +116,4 @@ jobs:
           gh release create "telegram-ios-$APP_VERSION-$GITHUB_RUN_ID" *.ipa *.sha256 \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
             --title "Telegram $APP_VERSION для Cadra" \
-            --notes "Неофициальная сборка для Cadra из исходников https://github.com/TelegramMessenger/Telegram-iOS/tree/$TELEGRAM_REV с проверочным профилем Telegram. Запуск и вход на Realme GT 6 требуют проверки."
+            --notes "Неофициальная сборка для Cadra из исходников https://github.com/TelegramMessenger/Telegram-iOS/tree/$TELEGRAM_REV для гостевой среды Cadra без профиля подписи Apple. Запуск и вход на Realme GT 6 требуют проверки."
