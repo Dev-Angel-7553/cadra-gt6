@@ -1,0 +1,106 @@
+name: Build Telegram for iOS
+on:
+  push:
+    branches: [build/telegram-ios]
+    paths: [.github/workflows/build-telegram-ios.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  TELEGRAM_REV: 4334a025cfdfcbf10ed5d98d5f07914797e7c19f
+  APP_VERSION: '13.5'
+
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: TelegramMessenger/Telegram-iOS
+          ref: ${{ env.TELEGRAM_REV }}
+          persist-credentials: false
+
+      - name: Fetch dependencies and select the release toolchain
+        run: |
+          git submodule update --init --recursive --depth 1 --jobs 6
+          xcode_version=$(python3 -c 'import json; print(json.load(open("versions.json"))["xcode"])')
+          sudo xcode-select --switch "/Applications/Xcode_${xcode_version}.app/Contents/Developer"
+          xcodebuild -version
+          test "$(python3 -c 'import json; print(json.load(open("versions.json"))["app"])')" = "$APP_VERSION"
+          df -h .
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/telegram-bazel-cache
+          key: telegram-ios-${{ runner.arch }}-xcode27-${{ env.TELEGRAM_REV }}-v1
+          restore-keys: |
+            telegram-ios-${{ runner.arch }}-xcode27-
+
+      - name: Build the arm64 device IPA
+        run: |
+          python3 build-system/Make/ImportCertificates.py --path build-system/fake-codesigning/certs
+          git fetch --unshallow --no-tags --filter=blob:none origin "$TELEGRAM_REV"
+          build_number=$(( $(git rev-list --count HEAD) + $(cat build_number_offset) ))
+          python3 -u build-system/Make/Make.py --cacheDir="$HOME/telegram-bazel-cache" build \
+            --configuration=release_arm64 --buildNumber="$build_number" \
+            --configurationPath=build-system/appstore-configuration.json \
+            --codesigningInformationPath=build-system/fake-codesigning
+
+      - name: Package and verify the Cadra download
+        run: |
+          mkdir -p dist
+          python3 - <<'PY'
+          import copy
+          import os
+          import plistlib
+          import shutil
+          import zipfile
+          from pathlib import Path
+
+          version = os.environ["APP_VERSION"]
+          target = Path(f"dist/Telegram-{version}-Cadra.ipa")
+          with zipfile.ZipFile("bazel-bin/Telegram/Telegram.ipa") as src:
+              info = plistlib.loads(src.read("Payload/Telegram.app/Info.plist"))
+              assert info["CFBundleShortVersionString"] == version
+              assert info["CFBundleIdentifier"] == "ph.telegra.Telegraph"
+              assert "iPhoneOS" in info["CFBundleSupportedPlatforms"]
+              src.getinfo("Payload/Telegram.app/" + info["CFBundleExecutable"])
+              with zipfile.ZipFile(target, "w") as dst:
+                  for item in src.infolist():
+                      stored = copy.copy(item)
+                      stored.compress_type = zipfile.ZIP_STORED
+                      with src.open(item) as reader, dst.open(stored, "w") as writer:
+                          shutil.copyfileobj(reader, writer)
+          with zipfile.ZipFile(target) as dst:
+              assert dst.testzip() is None
+          PY
+          cd dist
+          shasum -a 256 *.ipa > "Telegram-$APP_VERSION-Cadra.ipa.sha256"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: telegram-iphone
+          path: dist/*
+          compression-level: 0
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: telegram-iphone
+      - name: Publish the verified IPA
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum -c *.sha256
+          gh release create "telegram-ios-$APP_VERSION-$GITHUB_RUN_ID" *.ipa *.sha256 \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "Telegram $APP_VERSION для Cadra" \
+            --notes "Неофициальная сборка для Cadra из исходников https://github.com/TelegramMessenger/Telegram-iOS/tree/$TELEGRAM_REV с проверочным профилем Telegram. Запуск и вход на Realme GT 6 требуют проверки."
