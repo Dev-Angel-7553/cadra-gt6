@@ -42,7 +42,21 @@ jobs:
 
       - name: Build the arm64 device IPA
         run: |
-          # Produce the device archive for the Cadra guest without Apple provisioning.
+          # In this unsigned build, there is no profile to embed in each app bundle.
+          python3 - <<'PY_PATCH'
+          from pathlib import Path
+          import re
+
+          path = Path("build-system/bazel-rules/rules_apple/apple/internal/partials/provisioning_profile.bzl")
+          patched, count = re.subn(
+              r"(?ms)^    if not profile_artifact:\n        fail\(.*?^        \)\n",
+              "    if not profile_artifact:\n        return struct(bundle_files = [])\n",
+              path.read_text(),
+          )
+          if count != 1:
+              raise SystemExit("Unexpected rules_apple provisioning partial")
+          path.write_text(patched)
+          PY_PATCH
           cat >> .bazelrc <<'EOF'
           build --//Telegram:disableProvisioningProfiles
           build --features=disable_legacy_signing
