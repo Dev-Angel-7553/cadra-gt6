@@ -11,3 +11,7 @@ java -ea -cp "build/tests:$classpath" dev.cadra.gt6.FirmwareTest
 java -ea -cp "build/tests:$classpath" dev.cadra.gt6.BootStatsTest
 java -ea -cp "build/tests:$classpath" dev.cadra.gt6.ExitSummaryTest
 java -ea -cp "build/tests:$classpath" dev.cadra.gt6.PhoneDisplayTest
+java -ea -cp "build/tests:$classpath" dev.cadra.gt6.CameraYuvTest
+java -ea -cp "build/tests:$classpath" dev.cadra.gt6.NetworkReportTest
+java -ea -cp "build/tests:$classpath" dev.cadra.gt6.AppCrashesTest
+java -ea -cp "build/tests:$classpath" dev.cadra.gt6.GpuDriverTest

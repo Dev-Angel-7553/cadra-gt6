@@ -5,6 +5,7 @@ package dev.cadra.gt6;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.hardware.display.DisplayManager;
+import android.os.Build;
 import android.provider.Settings;
 import android.util.Log;
 import android.view.Display;
@@ -46,11 +47,6 @@ final class Gpu {
         return c.getSharedPreferences("graphics", Context.MODE_PRIVATE);
     }
 
-    static int displayMaxHz(Context c) {
-        int allowed = Math.round(allowedRate(c, false));
-        return allowed >= 10 ? allowed : 60;
-    }
-
     // Use the display policy on GPU and a 60 Hz ceiling on CPU.
     static int guestHz(int cap, int maximum, boolean hardware) {
         int automatic = hardware ? Math.min(240, maximum) : 60;
@@ -58,6 +54,11 @@ final class Gpu {
     }
 
     private Gpu() { }
+
+    // The host and its Vulkan library need pthread_cond_clockwait and memfd_create.
+    static boolean supportsHost() {
+        return Build.VERSION.SDK_INT >= 30;
+    }
 
     /**
      * Mesa's Turnip and what loads it (scripts/build-gpu.sh driver; gpu/README.md), where the
@@ -108,6 +109,7 @@ final class Gpu {
      * two-plane blends it composites with).
      */
     static List<String> start(Context c, File home, PhoneDisplay display) {
+        if (!supportsHost()) return Collections.emptyList();
         String libs = c.getApplicationInfo().nativeLibraryDir;
         File host = new File(libs, HOST);
         if (!host.exists() || new File(home, "no-gpu").exists() || preferences(c).getBoolean("software", false)) return Collections.emptyList();
@@ -122,11 +124,12 @@ final class Gpu {
                         && new File(bundleDst, "Contents/MacOS/reims-graphics").exists();
                 if (!hasMacBundle) return Collections.emptyList();
             }
+            List<Boolean> order = drivers(c, home);
             log.delete();
-            boolean watch = Device.current(c) == Device.WATCH;
+            boolean watch = device == Device.WATCH;
             boolean stuck = false;
             for (int pass = 0; pass < (watch ? 2 : 1) && !stuck; pass++)
-            for (boolean turnip : drivers(c, home)) {
+            for (boolean turnip : order) {
                 boolean small = pass == 1;
                 // The frames go to this app's window through the relay the package carries for a
                 // host of another user (the development boot's): for this one it only connects.
@@ -185,6 +188,7 @@ final class Gpu {
      * carries it. A few seconds; not on the main thread.
      */
     static Probe probe(Context c) {
+        if (!supportsHost()) return Probe.NO_HOST;
         File host = new File(c.getApplicationInfo().nativeLibraryDir, HOST);
         if (!host.exists()) return Probe.NO_HOST;
         File home = Kernel.home(c);
@@ -219,19 +223,38 @@ final class Gpu {
 
     /**
      * The drivers to try, in order: false for the device's own, true for Turnip. Turnip only
-     * where the package carries it; first where the last host that took a device had it, with
+     * where the package carries it; first if it worked last or macOS lost the system GPU early, with
      * this package and this system (`home`'s record, stamped: an update of either can change
      * which driver takes the device, the device's own first again then; none given: the device's
      * own first).
      */
     private static List<Boolean> drivers(Context c, File home) {
         boolean carried = carriesTurnip(c);
-        boolean last = carried && home != null
-                && Kernel.lines(new File(home, DRIVER)).equals(java.util.Arrays.asList("turnip", stamp(c)));
+        boolean preferTurnip = carried && home != null && preferTurnip(home, stamp(c), Device.current(c));
         List<Boolean> order = new ArrayList<>();
-        order.add(last);
-        if (carried) order.add(!last);
+        order.add(preferTurnip);
+        if (carried) order.add(!preferTurnip);
         return order;
+    }
+
+    static boolean preferTurnip(File home, String stamp, Device device) {
+        List<String> record = Kernel.lines(new File(home, DRIVER));
+        if (record.equals(java.util.Arrays.asList("turnip", stamp))) return true;
+        // The probe only creates a device. It can still be lost drawing the first
+        // login frame. Check the previous boot's first 64 KiB before clearing it.
+        return device == Device.MAC && record.equals(java.util.Arrays.asList("system", stamp))
+                && loggedDeviceLoss(new File(home, "gpu-host.log"));
+    }
+
+    private static boolean loggedDeviceLoss(File log) {
+        try (RandomAccessFile file = new RandomAccessFile(log, "r")) {
+            byte[] prefix = new byte[(int) Math.min(file.length(), 65536)];
+            file.readFully(prefix);
+            return new String(prefix, java.nio.charset.StandardCharsets.ISO_8859_1)
+                    .contains("(rt-device-lost)");
+        } catch (IOException e) {
+            return false;
+        }
     }
 
     static boolean carriesTurnip(Context c) {
@@ -406,10 +429,68 @@ final class Gpu {
         // PanelView caps only its own window and layer requests at 60 Hz while saver
         // is on, and lets them back to the guest's rate when saver goes off. While
         // saver is on the guest may pace above the 60 Hz panel until saver turns off.
+        // Settings' refresh rate lowers that rate, for this boot, the same way: the guest then
+        // paces its frames at the limit and PanelView asks the panel for its reported rate.
         float allowed = allowedRate(c, false);
-        if (Device.current(c) != Device.PHONE && allowed >= 10)
-            Collections.addAll(o, "--refresh", String.valueOf(Math.round(allowed)));
+        if (allowed >= 10) {
+            int hz = guestHz(RefreshMode.current(c).hz, Math.round(allowed), true);
+            Collections.addAll(o, "--refresh", String.valueOf(hz));
+        }
         return o;
+    }
+
+    /**
+     * The refresh rate Settings gives iOS from the next boot: as fast as the screen allows, or
+     * lowered to 60 or 30 Hz (steadier motion and less battery; the least work for a slow
+     * processor). The one source of the guest's --refresh, with allowedRate.
+     */
+    enum RefreshMode {
+        AUTO(R.string.settings_refresh_auto, R.string.settings_refresh_auto_detail, 0),
+        HZ120(R.string.settings_refresh_120, R.string.settings_refresh_120_detail, 120),
+        HZ90(R.string.settings_refresh_90, R.string.settings_refresh_90_detail, 90),
+        HZ60(R.string.settings_refresh_60, R.string.settings_refresh_60_detail, 60),
+        HZ30(R.string.settings_refresh_30, R.string.settings_refresh_30_detail, 30);
+
+        private static final String PREF = "refresh_mode";
+        /** The earlier "Limit to 60 Hz" switch: still read, so that a person who set it keeps it. */
+        private static final String LEGACY_CAP_60 = "cap-60hz";
+        final int label;
+        final int detail;
+        /** The limit in Hz; 0 for none. */
+        final int hz;
+
+        RefreshMode(int label, int detail, int hz) {
+            this.label = label;
+            this.detail = detail;
+            this.hz = hz;
+        }
+
+        static RefreshMode current(Context c) {
+            android.content.SharedPreferences prefs = c.getSharedPreferences("panel", Context.MODE_PRIVATE);
+            String saved = prefs.getString(PREF, null);
+            if (saved == null) {
+                int oldLimit = preferences(c).getInt("capHz", 0);
+                if (oldLimit > 0) {
+                    for (RefreshMode mode : values()) if (mode.hz == oldLimit) return mode;
+                }
+                return prefs.getBoolean(LEGACY_CAP_60, false) ? HZ60 : AUTO;
+            }
+            try { return valueOf(saved); }
+            catch (IllegalArgumentException e) { return AUTO; }
+        }
+
+        void save(Context c) {
+            c.getSharedPreferences("panel", Context.MODE_PRIVATE).edit().putString(PREF, name()).apply();
+        }
+    }
+
+    /**
+     * ikernel's --refresh for a boot that draws on the CPU, where options() is not used: the
+     * limit where it is under what the screen allows, otherwise 0, nothing to pass.
+     */
+    static int limitedRate(Context c) {
+        int limit = RefreshMode.current(c).hz;
+        return limit > 0 && allowedRate(c, false) > limit ? limit : 0;
     }
 
     /**
@@ -445,17 +526,31 @@ final class Gpu {
                 ZipEntry e = all.nextElement();
                 if (e.isDirectory() || !e.getName().startsWith(from)) continue;
                 any = true;
-                File f = new File(to, e.getName().substring(from.length()));
+                String rel = e.getName().substring(from.length());
+                File f = new File(to, rel);
                 if (!f.getCanonicalPath().startsWith(to.getCanonicalPath() + File.separator)) continue;
                 f.getParentFile().mkdirs();
+                // Ensure every directory and file in the Metal driver bundle is readable (and
+                // executable for the Mach-O binary) by all guest UIDs (mobile/501, root/0):
+                // Android's default umask creates 0700/0600, which causes ikernel's access_guest
+                // check to reject bundle loading with EACCES.
+                for (File d = f.getParentFile(); d != null; d = d.getParentFile()) {
+                    GuestFiles.chmod(d, 0755);
+                    if (d.equals(to)) break;
+                }
+                int mode = f.getName().equals("reims-graphics") ? 0755 : 0644;
                 try (InputStream in = apk.getInputStream(e)) {
                     byte[] bytes = readAll(in);
-                    if (f.exists() && f.length() == bytes.length && java.util.Arrays.equals(bytes, readAll(f))) continue;
+                    if (f.exists() && f.length() == bytes.length && java.util.Arrays.equals(bytes, readAll(f))) {
+                        GuestFiles.chmod(f, mode);
+                        continue;
+                    }
                     // A new file, not the old one written over: a process that has it mapped keeps its own.
                     File fresh = new File(f.getPath() + ".new");
                     try (OutputStream out = new FileOutputStream(fresh)) {
                         out.write(bytes);
                     }
+                    GuestFiles.chmod(fresh, mode);
                     if (!fresh.renameTo(f)) throw new IOException("cannot put " + f + " in place");
                 }
             }
